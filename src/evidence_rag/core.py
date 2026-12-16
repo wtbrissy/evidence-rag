@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 _TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
+_QUERY_STOPWORDS = frozenset("a an and are as at be by can could did do does for from had has have how i in is it its may of on or should that the their them there these they this to was were what when where which who why will with would you your".split())
 
 
 def tokenize(text: str) -> list[str]:
@@ -76,7 +77,7 @@ class Corpus:
             raise ValueError("method must be bm25 or hybrid")
         if len(query) > 10000:
             raise ValueError("Query exceeds 10,000 characters")
-        terms = set(tokenize(query))
+        terms = set(tokenize(query)) - _QUERY_STOPWORDS
         if not terms:
             return []
         n = len(self.chunks)

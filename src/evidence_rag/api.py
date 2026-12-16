@@ -7,7 +7,7 @@ def create_app(index_path):
     from pydantic import BaseModel, Field
     from typing import Literal
     corpus = read_index(index_path)
-    app = FastAPI(title="EvidenceRAG", version="0.2.0")
+    app = FastAPI(title="EvidenceRAG", version="0.2.1")
 
     class Query(BaseModel):
         question: str = Field(min_length=1, max_length=10000)

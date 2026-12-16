@@ -37,3 +37,13 @@ class TestRetrieval(unittest.TestCase):
             self.corpus.search("battery", 0)
         with self.assertRaises(ValueError):
             Corpus.from_directory(self.temp.name, 4, 4)
+
+    def test_common_query_words_dont_create_hits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "battery.md").write_text("The battery stores energy.", encoding="utf-8")
+            (root / "unrelated.md").write_text("The service is reliable.", encoding="utf-8")
+            corpus = Corpus.from_directory(root)
+            for method in ("bm25", "hybrid"):
+                self.assertEqual([hit.source for hit in corpus.search("What is the battery?", method=method)], ["battery.md"])
+                self.assertFalse(corpus.search("what is the", method=method))
