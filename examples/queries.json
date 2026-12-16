@@ -1,0 +1,4 @@
+[
+  {"query": "battery electricity round-trip efficiency", "relevant_sources": ["renewables.md"]},
+  {"query": "error budget reliability", "relevant_sources": ["reliability.md"]}
+]
