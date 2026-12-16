@@ -62,19 +62,26 @@ class Corpus:
                 end = min(start + chunk_words, len(words))
                 text = " ".join(words[start:end])
                 if tokenize(text):
+                    if len(chunks) >= 100000:
+                        raise ValueError("Corpus exceeds 100,000 chunks")
                     chunks.append(Evidence(f"E{len(chunks)+1}", path.relative_to(root).as_posix(), i, text, 0.0))
                 if end == len(words):
                     break
         return cls(chunks)
 
-    def search(self, query: str, k: int = 5) -> list[Evidence]:
-        if k < 1:
-            raise ValueError("k must be positive")
+    def search(self, query: str, k: int = 5, method: str = "bm25") -> list[Evidence]:
+        if not 1 <= k <= 100:
+            raise ValueError("k must be between 1 and 100")
+        if method not in {"bm25", "hybrid"}:
+            raise ValueError("method must be bm25 or hybrid")
+        if len(query) > 10000:
+            raise ValueError("Query exceeds 10,000 characters")
         terms = set(tokenize(query))
         if not terms:
             return []
         n = len(self.chunks)
         hits = []
+        vector_scores = {}
         for idx, chunk in enumerate(self.chunks):
             score = 0.0
             for term in terms:
@@ -86,20 +93,39 @@ class Corpus:
                 norm = 1.5 * (0.25 + 0.75 * self.lengths[idx] / max(self.average, 1))
                 score += idf * (tf * 2.5) / (tf + norm)
             if score > 0:
+                if method == "hybrid":
+                    # Sparse, deterministic TF-IDF cosine; this is lexical vector search,
+                    # not a learned embedding or a semantic relevance guarantee.
+                    def weight(term):
+                        return math.log((n + 1) / (self.frequency[term] + 1)) + 1
+                    qnorm = math.sqrt(sum(weight(t)**2 for t in terms))
+                    dnorm = math.sqrt(sum((1 + math.log(c))**2 * weight(t)**2
+                                          for t, c in self.tokens[idx].items()))
+                    dot = sum(weight(t)**2 * (1 + math.log(self.tokens[idx][t]))
+                              for t in terms if self.tokens[idx][t])
+                    vector_scores[chunk.id] = dot / (qnorm * dnorm) if qnorm and dnorm else 0
                 hits.append(Evidence(chunk.id, chunk.source, chunk.chunk, chunk.text, round(score, 6)))
-        return sorted(hits, key=lambda e: (-e.score, e.id))[:k]
+        ranked = sorted(hits, key=lambda e: (-e.score, e.id))
+        if method == "hybrid":
+            vector_order = sorted(hits, key=lambda e: (-vector_scores[e.id], e.id))
+            ranks = {e.id: i for i, e in enumerate(vector_order, 1)}
+            fused = [Evidence(e.id, e.source, e.chunk, e.text,
+                       round(1 / (60 + i) + 1 / (60 + ranks[e.id]), 8))
+                     for i, e in enumerate(ranked, 1)]
+            return sorted(fused, key=lambda e: (-e.score, e.id))[:k]
+        return ranked[:k]
 
-    def answer(self, query: str, k: int = 5) -> dict:
-        hits = self.search(query, k)
+    def answer(self, query: str, k: int = 5, method: str = "bm25") -> dict:
+        hits = self.search(query, k, method)
         if not hits:
             return {"query": query, "answer": "No matching evidence found.", "evidence": [],
-                    "mode": "extractive", "citation_status": "no_evidence"}
+                    "mode": "extractive", "retrieval": method, "citation_status": "no_evidence"}
         return {"query": query, "answer": "\n\n".join(f"[{e.id}] {e.text}" for e in hits),
                 "evidence": [e.to_dict() for e in hits], "mode": "extractive",
-                "citation_status": "source_traceable"}
+                "retrieval": method, "citation_status": "source_traceable"}
 
 
-def evaluate(corpus: Corpus, queries: list[dict], k: int = 5) -> dict:
+def evaluate(corpus: Corpus, queries: list[dict], k: int = 5, method: str = "bm25") -> dict:
     """Evaluate document-level retrieval: recall@k, MRR@k, and per-query results."""
     if not queries:
         raise ValueError("At least one evaluation query is required")
@@ -108,7 +134,7 @@ def evaluate(corpus: Corpus, queries: list[dict], k: int = 5) -> dict:
         expected = set(item["relevant_sources"])
         if not expected:
             raise ValueError("Each query must specify relevant_sources")
-        hits = corpus.search(item["query"], k)
+        hits = corpus.search(item["query"], k, method)
         seen = set()
         ranked = []
         for e in hits:
@@ -119,5 +145,5 @@ def evaluate(corpus: Corpus, queries: list[dict], k: int = 5) -> dict:
         rows.append({"query": item["query"], "retrieved": ranked,
                      "recall": len(expected & set(ranked)) / len(expected),
                      "reciprocal_rank": 1 / rank if rank else 0})
-    return {"k": k, "queries": rows, "recall_at_k": sum(r["recall"] for r in rows) / len(rows),
+    return {"k": k, "method": method, "queries": rows, "recall_at_k": sum(r["recall"] for r in rows) / len(rows),
             "mrr_at_k": sum(r["reciprocal_rank"] for r in rows) / len(rows)}

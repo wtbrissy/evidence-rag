@@ -6,6 +6,12 @@ A minimal, local-first toolkit for source-grounded document retrieval and retrie
 
 [![CI](https://github.com/wtbrissy/evidence-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/wtbrissy/evidence-rag/actions/workflows/ci.yml)
 
+![Actual generated dashboard](docs/demo/screenshot.png)
+
+**[Download the interactive or standalone demo and packages from Releases](https://github.com/wtbrissy/evidence-rag/releases/latest).**
+
+
+
 ## Quick start
 
 Requires Python 3.10+. No API key and no runtime dependencies.
@@ -49,4 +55,4 @@ Evaluation reports document-level recall@k and MRR@k. The sample corpus is delib
 
 Persistent indexing, hybrid lexical/embedding retrieval, relevance labelling and entailment evaluation. Open to small, reproducible contributions.
 
-MIT licensed. Experimental v0.1; not production-ready.
+MIT licensed. v0.2; production-oriented local toolkit, not a multi-tenant production service.
